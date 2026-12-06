@@ -77,7 +77,6 @@ This repository is organized into progressive infrastructure modules culminating
 
 ### Phase 4 — CI/CD Automation (Jenkins & GitHub Actions)
 - Built a declarative [`Jenkinsfile`](Jenkinsfile) automating GitHub checkout, Docker image build/tagging, DockerHub push, and `kubectl` rollout to EKS.
-- Configured Docker-out-of-Docker (DooD) by mounting `/var/run/docker.sock` inside the Jenkins container and granting the `jenkins` user membership in the host `docker` group.
 - Added [GitHub Actions workflows](.github/workflows) for CI validation (`my-first-ci.yml`) and Telegram deployment notifications (`telegram-notify.yml`).
 
 ![Successful Jenkins CI/CD Pipeline Execution](images/jenkins-Successfully-pipeline.png)
@@ -95,10 +94,10 @@ Detailed incident notes are documented in [`08-Final-Project/TROUBLESHOOTING.md`
 | Area | Issue Encountered | Root Cause & Resolution |
 | :--- | :--- | :--- |
 | **Container Networking** | Flask app failed to reach PostgreSQL inside Docker Compose | Replaced `localhost` with the Compose service name on the shared bridge network and verified startup ordering |
-| **CI/CD Runtime Permissions** | Jenkins container could not execute `docker build` | Mounted host `/var/run/docker.sock` (DooD) and aligned `jenkins` user permissions with the `docker` group |
-| **EKS Resource Constraints** | Pods stuck in `Pending` state after adding monitoring stack | Upgraded worker nodes from `t3.micro` to `t3.medium` to satisfy memory requests and switched test deployment strategy to `Recreate` |
-| **Kubernetes IAM Auth** | `kubectl` returned unauthorized errors against EKS | Fixed AWS IAM role trust policies and updated `aws-auth` ConfigMap mapping for cluster access |
-| **Database Connectivity** | Application returned connection errors during rollout | Verified environment variables, service DNS resolution, and pod readiness probes (screenshot below) |
+| **EKS Node Sizing** | Terraform failed with `InvalidParameterCombination` on `t3.medium` nodes | `t3.medium` is not covered by the Free Tier on this account; switched the node group to `t3.micro` and re-applied, so Terraform replaced only the failed resource and left the VPC intact |
+| **Pod Scheduling on Small Nodes** | New pod stuck in `Pending` during a rolling update | The default rolling update needs spare CPU/memory that `t3.micro` nodes lack; set replicas to 1 and force-deleted the old pod so the new one could schedule |
+| **Stale kubeconfig** | `kubectl apply` failed with a "no such host" error | The kubeconfig still pointed at the destroyed cluster; refreshed it with `aws eks update-kubeconfig` |
+| **Database Connectivity** | App showed "CANNOT talk to DB" after deployment | The cluster had no database pod and the app had no connection variables; deployed `postgres:15` and injected `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` (screenshot below) |
 
 ![Database Connection Troubleshooting Evidence](images/error.png)
 
